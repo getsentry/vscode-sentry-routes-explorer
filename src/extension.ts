@@ -4,8 +4,10 @@ import type {Route} from './routes/analyze';
 import FilterStore from './stores/filterStore';
 import RouteStore from './stores/routeStore';
 import {openAt, type TreeElement} from './treeview/elements';
+import {flushSentry, initializeSentry, reportErrors} from './utils/sentry';
 
 export function activate(context: vscode.ExtensionContext) {
+  initializeSentry();
   const output = vscode.window.createOutputChannel('Sentry Routes');
   const store = new RouteStore(output);
   const filter = new FilterStore();
@@ -43,7 +45,7 @@ export function activate(context: vscode.ExtensionContext) {
     routesView,
     ownerView,
     ...store.register(),
-    vscode.commands.registerCommand('sentry-routes-explorer.filter', async () => {
+    registerCommand('sentry-routes-explorer.filter', async () => {
       const text = await vscode.window.showInputBox({
         title: 'Filter Sentry routes',
         prompt: 'Words match the path, endpoint class, URL name or owner. Use owner:NAME to match only the owner.',
@@ -53,7 +55,7 @@ export function activate(context: vscode.ExtensionContext) {
         filter.set(text);
       }
     }),
-    vscode.commands.registerCommand('sentry-routes-explorer.filterByOwner', async () => {
+    registerCommand('sentry-routes-explorer.filterByOwner', async () => {
       const choices = await ownerProvider.ownerChoices();
       const picked = await vscode.window.showQuickPick(
         choices.map(choice => ({
@@ -67,23 +69,23 @@ export function activate(context: vscode.ExtensionContext) {
         filter.set(`owner:${picked.key.replace(/\s+/g, '')}`);
       }
     }),
-    vscode.commands.registerCommand('sentry-routes-explorer.clearFilter', () => filter.set('')),
-    vscode.commands.registerCommand('sentry-routes-explorer.refresh', () => store.refreshAll()),
-    vscode.commands.registerCommand('sentry-routes-explorer.openEndpoint', (element?: TreeElement) => {
+    registerCommand('sentry-routes-explorer.clearFilter', () => filter.set('')),
+    registerCommand('sentry-routes-explorer.refresh', () => store.refreshAll()),
+    registerCommand('sentry-routes-explorer.openEndpoint', (element?: TreeElement) => {
       const route = routeOf(element);
       if (element && route?.endpoint) {
         const {command, arguments: args} = openAt(element.root, route.endpoint.path, route.endpoint.line);
         return vscode.commands.executeCommand(command, ...(args ?? []));
       }
     }),
-    vscode.commands.registerCommand('sentry-routes-explorer.openUrlPattern', (element?: TreeElement) => {
+    registerCommand('sentry-routes-explorer.openUrlPattern', (element?: TreeElement) => {
       const route = routeOf(element);
       if (element && route) {
         const {command, arguments: args} = openAt(element.root, route.pattern.path, route.pattern.line);
         return vscode.commands.executeCommand(command, ...(args ?? []));
       }
     }),
-    vscode.commands.registerCommand('sentry-routes-explorer.copyPath', (element?: TreeElement) => {
+    registerCommand('sentry-routes-explorer.copyPath', (element?: TreeElement) => {
       const route = routeOf(element);
       if (route) {
         return vscode.env.clipboard.writeText(route.path);
@@ -92,4 +94,10 @@ export function activate(context: vscode.ExtensionContext) {
   );
 }
 
-export function deactivate() {}
+function registerCommand<A extends unknown[]>(name: string, fn: (...args: A) => unknown): vscode.Disposable {
+  return vscode.commands.registerCommand(name, reportErrors(name, fn));
+}
+
+export function deactivate() {
+  return flushSentry();
+}

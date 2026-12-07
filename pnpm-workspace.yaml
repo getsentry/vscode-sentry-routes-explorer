@@ -1,3 +1,4 @@
 allowBuilds:
   '@playwright/browser-chromium': true
+  '@sentry/cli': true
   esbuild: true

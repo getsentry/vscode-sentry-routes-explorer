@@ -2,6 +2,7 @@ const esbuild = require('esbuild');
 const glob = require('glob');
 const path = require('path');
 const copyStaticFiles = require('esbuild-copy-static-files');
+const { sentryEsbuildPlugin } = require('@sentry/esbuild-plugin');
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -29,6 +30,20 @@ async function main() {
         dereference: true,
         force: true,
         recursive: true,
+      }),
+      // Only CI has the auth token, so local builds skip the upload.
+      sentryEsbuildPlugin({
+        disable: !process.env.CI,
+        org: process.env.SENTRY_ORG,
+        project: process.env.SENTRY_PROJECT,
+        authToken: process.env.SENTRY_AUTH_TOKEN,
+        release: {
+          name: process.env.RELEASE ? `sentry-routes-explorer@${process.env.RELEASE}` : undefined,
+          finalize: false,
+        },
+        sourcemaps: {
+          filesToDeleteAfterUpload: ['./dist/**/*.map'],
+        },
       }),
       esbuildProblemMatcherPlugin,
     ],

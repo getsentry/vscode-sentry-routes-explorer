@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import {analyze, type Analysis} from '../routes/analyze';
 import {ModuleLoader} from '../routes/moduleLoader';
+import {captureException} from '../utils/sentry';
 
 export const ROOT_MARKER = 'src/sentry/api/urls.py';
 const REFRESH_DELAY_MS = 300;
@@ -67,6 +68,7 @@ export default class RouteStore implements vscode.Disposable {
       try {
         results.push({root: state.root, analysis: await state.analysis});
       } catch (err) {
+        captureException(err, {context: 'analyze'});
         this.output.appendLine(`Failed to analyze ${state.root.fsPath}: ${err instanceof Error ? err.stack : String(err)}`);
       }
     }
