@@ -1,6 +1,9 @@
 # Sentry Routes Explorer
 
-A VSCode/Cursor/etc extension to browse the Django API routes of [getsentry/sentry](https://github.com/getsentry/sentry): the URL tree, the handler for each HTTP method, and the team that owns each route.
+A VSCode/Cursor/etc extension to browse [getsentry/sentry](https://github.com/getsentry/sentry) by URL:
+
+- the Django API endpoints: the URL tree, the handler for each HTTP method, and the team that owns each endpoint
+- the frontend's page routes: every path the React router serves, from `static/app`, getsentry's `gsApp` overrides and `gsAdmin`, with the file that defines each route and the component it renders
 
 
 ## 🚀 Installation
@@ -10,23 +13,33 @@ You can install the latest version of Sentry Routes Explorer from the Visual Stu
  - https://marketplace.visualstudio.com/items?itemName=getsentry.sentry-routes-explorer
  - https://open-vsx.org/extension/getsentry/sentry-routes-explorer
 
-The extension activates in workspaces that contain `src/sentry/api/urls.py`.
+The extension activates in workspaces that contain `src/sentry/api/urls.py` or `static/app/router/routes.tsx`.
 
 
 ## ✨ Features
 
-- In the Activity bar you can open the 'Sentry Routes' container, which has two views:
-    - **Routes**: every route under `/api/0/`, nested by path segment. A segment that is also a route shows its endpoint class. Expand it to see one item per HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`). Click a method to open its `def`, also when it is in a base class or mixin (the class name is shown in brackets). The `public`/`experimental`/`private` label comes from the class's `publish_status`.
-    - **By Owner**: the full paths grouped by `ApiOwner`, with the route count and the team slug. `ApiOwner` members that share a value (`FLAG` and `REPLAY` are both `replay`) share a group. Routes whose endpoint could not be resolved are grouped under **No endpoint**.
+In the Activity bar you can open the 'Sentry Routes' container, which has five views.
 
-- Both views share one filter (the funnel icon, or **Sentry Routes: Filter Routes…**):
-    - Each word must match the path, endpoint class, URL name or owner.
-    - `owner:NAME` matches only the owner, by member name or team slug, for example `owner:crons` or `owner:REPLAY`.
-    - **Filter by Owner…** in the By Owner title bar picks an owner from a list.
+**API endpoints** (from `src/sentry/api/urls.py`):
+- **Endpoints**: every endpoint under `/api/0/`, nested by path segment. A segment that is also an endpoint shows its endpoint class. Expand it to see one item per HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`). Click a method to open its `def`, also when it is in a base class or mixin (the class name is shown in brackets). The `public`/`experimental`/`private` label comes from the class's `publish_status`.
+- **Endpoints by Name**: the full URL patterns as one sorted list.
+- **Endpoints by Owner**: the full paths grouped by `ApiOwner`, with the endpoint count and the team slug. `ApiOwner` members that share a value (`FLAG` and `REPLAY` are both `replay`) share a group. Endpoints whose class could not be resolved are grouped under **No endpoint**.
 
-- Each route has **Go to Endpoint Class** (inline), **Open URL Pattern** (the `re_path(...)` line) and **Copy Path** in its context menu.
+**Page routes** (from `static/app/router/routes.tsx` and `static/gsAdmin/routes.tsx`):
+- **Routes**: every path the browser can open, nested by path segment. Each item shows the component it renders, or `→ target` for a redirect. Click an item to open the route object that defines it. Where several routes end at one path (a layout and its index page, for example), the others are listed under it.
+- **Routes by Name**: the full paths as one sorted list, with pages and redirects.
 
-- The views refresh when a URL module, an endpoint file they read, or `.github/CODEOWNERS` changes.
+Paths use the `/organizations/:orgId/...` form. A `withOrgPath` route also exists without that prefix on customer domains; the tooltip shows that form, and the filter matches it. Routes with `customerDomainOnlyRoute` show **customer domain only**.
+
+**Filters**: the endpoint views share one filter, and the route views share another (the funnel icon in each title bar).
+- Endpoints: each word must match the path, endpoint class, URL name or owner. `owner:NAME` matches only the owner, by member name or team slug, for example `owner:crons` or `owner:REPLAY`. **Filter Endpoints by Owner…** in the Endpoints by Owner title bar picks an owner from a list.
+- Routes: each word must match the path (either form), component, route name, redirect target or kind, so `redirect` lists only redirects.
+
+**Context menus**:
+- Endpoints: **Go to Endpoint Class** (also inline), **Open URL Pattern** (the `re_path(...)` line) and **Copy Path**.
+- Routes: **Go to Route Definition**, **Go to Component** (also inline; it follows the import, including `make(() => import(...))`) and **Copy Path**.
+
+The views refresh when a file they read changes: a URL module, an endpoint file or `.github/CODEOWNERS` for endpoints, and a route file or a module it imports values from for routes.
 
 ### How ownership is found
 
@@ -41,23 +54,44 @@ The extension parses the Python source statically in TypeScript. It does not nee
 - The URL evaluator (`src/routes/evaluateUrls.ts`) starts at `sentry.api.urls.urlpatterns` and evaluates what the patterns need: list literals and `*spreads`, `include()` of lists, modules and module strings, helper functions such as `create_group_urls(...)` with their `if`/`return`, `+` on lists, and f-strings. It only follows the modules that this chain reaches. It does not glob for `urls.py`, because some `urls.py` files under `src/` are not part of the API.
 - The endpoint resolver (`src/routes/endpoints.ts`) finds each `SomeEndpoint.as_view()` class through imports and re-exports. It then reads `owner`, `publish_status` and the handler `def`s across the class and its bases, in C3 linearization order.
 
-Running Django's resolver would be exact, but it needs a configured Sentry environment. Static parsing matches Django on the current checkout (see below), and it records any route it cannot resolve, so you can see the gaps. The **Sentry Routes** output channel lists them after each analysis.
+Page routes are read the same way, with the TypeScript compiler's parser and a small evaluator (`src/pageRoutes/`) in place of running the app:
+
+- It calls `buildRoutes()` in `static/app/router/routes.tsx` and reads `routes` in `static/gsAdmin/routes.tsx`. It evaluates what those need: object and array literals with spreads, template strings, imported constants, re-exports and enums, and helper functions with `const`, `if` and `return`, as well as `map`, `flatMap`, `filter` and `Object.values`.
+- `routeHook('routes:…')` returns the matching entry of `GETSENTRY_OVERRIDES` in `static/gsApp/registerOverrides.tsx`, the same way `registerGsAppOverrides()` fills the hooks at runtime. So getsentry's routes appear under the parent that calls the hook.
+- An imported component is not parsed, only recorded with its import. Wrappers such as `errorHandler(X)` and `withDomainRedirect(X)` are treated as `X`.
+- A route is a redirect when it has `redirectTo`, or when its component's name contains `Redirect`, which is the same rule Sentry's route-map generator uses.
+
+Running Django's resolver would be exact, but it needs a configured Sentry environment. Static parsing matches Django on the current checkout (see below), and it records anything it cannot resolve, so you can see the gaps. The **Sentry Routes** output channel lists them after each analysis.
 
 ### Accuracy on getsentry/sentry
 
-Results on `master` at `3ecf01f9e2e`, compared with Django's own `URLResolver` walk of `sentry.api.urls`:
+Endpoint results on `master` at `3ecf01f9e2e`, compared with Django's own `URLResolver` walk of `sentry.api.urls`:
 
 | | |
 |---|---|
 | URL modules reached | 5 (`sentry.api.urls`, `sentry.auth_v2.urls`, `sentry.notifications.platform.api.endpoints.urls`, `sentry.preprod.api.endpoints.urls`, `sentry.workflow_engine.endpoints.urls`) |
-| Routes | 683 (Django: 683) |
-| Routes with no resolved endpoint | 0 |
-| Endpoint class per route | 683 of 683 match Django |
-| HTTP methods per route | 683 of 683 match Django |
+| Endpoints | 683 (Django: 683) |
+| Endpoints with no resolved endpoint class | 0 |
+| Endpoint class per endpoint | 683 of 683 match Django |
+| HTTP methods per endpoint | 683 of 683 match Django |
 | Distinct endpoint classes | 656 |
 | Owner from the class or a base | 619 (all match Django, except where Django reports the enum alias `FLAG` for `REPLAY`) |
 | Owner from the CODEOWNERS fallback | 37 (Django: 36 default `UNOWNED`, and 1 class that is not an `Endpoint`) |
 | Endpoints with no owner at all | 0 |
+
+Page route results on `master` at `ad4b60eedf9`, compared with the route map from `static/gsApp/generateRouteMap.spec.tsx` (Sentry's own walk of the router, with the getsentry overrides registered):
+
+| | |
+|---|---|
+| Files read | 43 |
+| Routes (sentry and getsentry) | 983: 673 pages, 192 redirects, 118 path-only groups |
+| Routes (gsAdmin) | 59 |
+| Route-map records (rendered, non-redirect routes, deduplicated like the generator) | 599 (route map: 599) |
+| Records that differ | 5 each way, all from how the generator builds its map (below) |
+
+The differences:
+- The generator joins paths by string concatenation, so `new` + `settings/` is `newsettings/` and `*` under `*` is `/**`. react-router joins them with a `/`, as this extension does.
+- The generator keeps the first route that normalizes to the same customer-domain URL, so which of `/share/issue/:shareId/` and `/organizations/:orgId/share/issue/:shareId/` (or of the org settings index and `organization/`) it keeps depends on walk order.
 
 To print these numbers for a checkout:
 
@@ -65,11 +99,24 @@ To print these numbers for a checkout:
 pnpm run report -- ~/code/sentry --verbose
 ```
 
+To compare the page routes with Sentry's route map, generate the map in the sentry checkout, then pass it to the report:
+
+```bash
+GENERATE_ROUTE_MAP=1 ROUTE_MAP_OUT=/tmp/routeMap.json pnpm exec jest static/gsApp/generateRouteMap.spec.tsx
+```
+
+```bash
+pnpm run report -- ~/code/sentry --route-map=/tmp/routeMap.json
+```
+
+`pnpm run check-sentry ~/code/sentry` fails if any of a few long-lived endpoints and page routes is missing, or if anything did not resolve.
+
 
 ## 🖼️ Screenshots
 
-![Routes and By Owner views, filtered to monitor routes, with a PUT handler opened](./example-vscode-views.png)
-![By Owner view with the CRONS group expanded](./example-vscode-by-owner.png)
+![Endpoints and Routes views](./example-vscode-views.png)
+![Routes view with the issue details routes expanded](./example-vscode-page-routes.png)
+![Endpoints by Owner view with the CRONS group expanded](./example-vscode-by-owner.png)
 
 
 ## 📊 Diagnostics
@@ -119,6 +166,9 @@ pnpm run knip
 
 # Unit tests, in VS Code for the Web with small in-memory fixtures
 pnpm test
+
+# Check the analysis against a sentry checkout
+pnpm run check-sentry ~/code/sentry
 
 # Try the extension in a browser against a sentry checkout
 pnpm run run-in-browser -- ~/code/sentry

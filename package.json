@@ -1,7 +1,7 @@
 {
   "name": "sentry-routes-explorer",
   "displayName": "Sentry Routes Explorer",
-  "description": "Browse Sentry's Django API routes, their handlers and their owners",
+  "description": "Browse Sentry's Django API endpoints, with their handlers and owners, and the frontend's page routes",
   "version": "0.0.0",
   "icon": "./dist/static/routes-128.png",
   "repository": {
@@ -22,12 +22,15 @@
     "sentry",
     "django",
     "api",
+    "endpoints",
     "routes",
-    "urls"
+    "urls",
+    "react-router"
   ],
   "pricing": "Free",
   "activationEvents": [
-    "workspaceContains:src/sentry/api/urls.py"
+    "workspaceContains:src/sentry/api/urls.py",
+    "workspaceContains:static/app/router/routes.tsx"
   ],
   "main": "./dist/extension.js",
   "browser": "./dist/extension.js",
@@ -47,19 +50,31 @@
       {
         "category": "Sentry Routes",
         "command": "sentry-routes-explorer.filter",
-        "title": "Filter Routes\u2026",
+        "title": "Filter Endpoints…",
         "icon": "$(filter)"
       },
       {
         "category": "Sentry Routes",
         "command": "sentry-routes-explorer.filterByOwner",
-        "title": "Filter by Owner\u2026",
+        "title": "Filter Endpoints by Owner…",
         "icon": "$(organization)"
       },
       {
         "category": "Sentry Routes",
         "command": "sentry-routes-explorer.clearFilter",
-        "title": "Clear Filter",
+        "title": "Clear Endpoints Filter",
+        "icon": "$(clear-all)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.filterPageRoutes",
+        "title": "Filter Routes…",
+        "icon": "$(filter)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.clearPageRoutesFilter",
+        "title": "Clear Routes Filter",
         "icon": "$(clear-all)"
       },
       {
@@ -81,6 +96,17 @@
       },
       {
         "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.openRouteDefinition",
+        "title": "Go to Route Definition"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.openRouteComponent",
+        "title": "Go to Component",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "category": "Sentry Routes",
         "command": "sentry-routes-explorer.copyPath",
         "title": "Copy Path"
       }
@@ -97,14 +123,29 @@
     "views": {
       "sentryRoutesViewContainer": [
         {
-          "id": "sentryRoutesTree",
+          "id": "sentryEndpointsTree",
+          "name": "Endpoints",
+          "visibility": "visible"
+        },
+        {
+          "id": "sentryEndpointsByName",
+          "name": "Endpoints by Name",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "sentryEndpointsByOwner",
+          "name": "Endpoints by Owner",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "sentryPageRoutesTree",
           "name": "Routes",
           "visibility": "visible"
         },
         {
-          "id": "sentryRoutesByOwner",
-          "name": "By Owner",
-          "visibility": "visible"
+          "id": "sentryPageRoutesByName",
+          "name": "Routes by Name",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -119,6 +160,14 @@
           "when": "false"
         },
         {
+          "command": "sentry-routes-explorer.openRouteDefinition",
+          "when": "false"
+        },
+        {
+          "command": "sentry-routes-explorer.openRouteComponent",
+          "when": "false"
+        },
+        {
           "command": "sentry-routes-explorer.copyPath",
           "when": "false"
         }
@@ -126,22 +175,32 @@
       "view/title": [
         {
           "command": "sentry-routes-explorer.filter",
-          "when": "view == sentryRoutesTree || view == sentryRoutesByOwner",
+          "when": "(view == sentryEndpointsTree || view == sentryEndpointsByName || view == sentryEndpointsByOwner)",
           "group": "navigation@1"
         },
         {
           "command": "sentry-routes-explorer.filterByOwner",
-          "when": "view == sentryRoutesByOwner",
+          "when": "view == sentryEndpointsByOwner",
           "group": "navigation@2"
         },
         {
           "command": "sentry-routes-explorer.clearFilter",
-          "when": "(view == sentryRoutesTree || view == sentryRoutesByOwner) && sentryRoutesExplorer.hasFilter",
+          "when": "(view == sentryEndpointsTree || view == sentryEndpointsByName || view == sentryEndpointsByOwner) && sentryRoutesExplorer.hasFilter",
+          "group": "navigation@3"
+        },
+        {
+          "command": "sentry-routes-explorer.filterPageRoutes",
+          "when": "(view == sentryPageRoutesTree || view == sentryPageRoutesByName)",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sentry-routes-explorer.clearPageRoutesFilter",
+          "when": "(view == sentryPageRoutesTree || view == sentryPageRoutesByName) && sentryRoutesExplorer.hasPageFilter",
           "group": "navigation@3"
         },
         {
           "command": "sentry-routes-explorer.refresh",
-          "when": "view == sentryRoutesTree || view == sentryRoutesByOwner",
+          "when": "(view == sentryEndpointsTree || view == sentryEndpointsByName || view == sentryEndpointsByOwner) || (view == sentryPageRoutesTree || view == sentryPageRoutesByName)",
           "group": "navigation@4"
         }
       ],
@@ -162,16 +221,35 @@
           "group": "navigation@1"
         },
         {
+          "command": "sentry-routes-explorer.openRouteComponent",
+          "when": "viewItem == pageRouteWithComponent",
+          "group": "inline"
+        },
+        {
+          "command": "sentry-routes-explorer.openRouteDefinition",
+          "when": "viewItem =~ /^pageRoute/",
+          "group": "navigation@0"
+        },
+        {
+          "command": "sentry-routes-explorer.openRouteComponent",
+          "when": "viewItem == pageRouteWithComponent",
+          "group": "navigation@1"
+        },
+        {
           "command": "sentry-routes-explorer.copyPath",
-          "when": "viewItem == route",
+          "when": "viewItem == route || viewItem =~ /^pageRoute/",
           "group": "navigation@2"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "sentryRoutesTree",
-        "contents": "No `src/sentry/api/urls.py` found. Open a checkout of getsentry/sentry to browse its API routes."
+        "view": "sentryEndpointsTree",
+        "contents": "No `src/sentry/api/urls.py` found. Open a checkout of getsentry/sentry to browse its API endpoints."
+      },
+      {
+        "view": "sentryPageRoutesTree",
+        "contents": "No `static/app/router/routes.tsx` found. Open a checkout of getsentry/sentry to browse its page routes."
       }
     ]
   },
@@ -187,6 +265,7 @@
     "lint": "eslint src",
     "knip": "knip",
     "report": "node esbuild.js && node dist/cli/report.js",
+    "check-sentry": "node esbuild.js && node dist/cli/report.js --check",
     "pretest": "pnpm run compile",
     "test": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test/suite/extensionTests.js",
     "run-in-browser": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=.",
@@ -211,10 +290,10 @@
     "glob": "13.0.0",
     "knip": "6.27.0",
     "mocha": "11.7.1",
-    "npm-run-all": "4.1.5",
-    "typescript": "5.8.3"
+    "npm-run-all": "4.1.5"
   },
   "dependencies": {
-    "@sentry/node": "10.32.1"
+    "@sentry/node": "10.32.1",
+    "typescript": "5.8.3"
   }
 }
