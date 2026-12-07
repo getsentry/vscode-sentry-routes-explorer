@@ -1,0 +1,194 @@
+{
+  "name": "sentry-routes-explorer",
+  "displayName": "Sentry Routes Explorer",
+  "description": "Browse Sentry's Django API routes, their handlers and their owners",
+  "version": "0.0.0",
+  "icon": "./dist/static/routes-128.png",
+  "publisher": "getsentry",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "packageManager": "pnpm@11.1.2",
+  "engines": {
+    "vscode": "^1.99.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sentry",
+    "django",
+    "api",
+    "routes",
+    "urls"
+  ],
+  "pricing": "Free",
+  "activationEvents": [
+    "workspaceContains:src/sentry/api/urls.py"
+  ],
+  "main": "./dist/extension.js",
+  "browser": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.filter",
+        "title": "Filter Routes\u2026",
+        "icon": "$(filter)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.filterByOwner",
+        "title": "Filter by Owner\u2026",
+        "icon": "$(organization)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.clearFilter",
+        "title": "Clear Filter",
+        "icon": "$(clear-all)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.openEndpoint",
+        "title": "Go to Endpoint Class",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.openUrlPattern",
+        "title": "Open URL Pattern"
+      },
+      {
+        "category": "Sentry Routes",
+        "command": "sentry-routes-explorer.copyPath",
+        "title": "Copy Path"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sentryRoutesViewContainer",
+          "title": "Sentry Routes",
+          "icon": "./dist/static/routes.svg"
+        }
+      ]
+    },
+    "views": {
+      "sentryRoutesViewContainer": [
+        {
+          "id": "sentryRoutesTree",
+          "name": "Routes",
+          "visibility": "visible"
+        },
+        {
+          "id": "sentryRoutesByOwner",
+          "name": "By Owner",
+          "visibility": "visible"
+        }
+      ]
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "sentry-routes-explorer.openEndpoint",
+          "when": "false"
+        },
+        {
+          "command": "sentry-routes-explorer.openUrlPattern",
+          "when": "false"
+        },
+        {
+          "command": "sentry-routes-explorer.copyPath",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "sentry-routes-explorer.filter",
+          "when": "view == sentryRoutesTree || view == sentryRoutesByOwner",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sentry-routes-explorer.filterByOwner",
+          "when": "view == sentryRoutesByOwner",
+          "group": "navigation@2"
+        },
+        {
+          "command": "sentry-routes-explorer.clearFilter",
+          "when": "(view == sentryRoutesTree || view == sentryRoutesByOwner) && sentryRoutesExplorer.hasFilter",
+          "group": "navigation@3"
+        },
+        {
+          "command": "sentry-routes-explorer.refresh",
+          "when": "view == sentryRoutesTree || view == sentryRoutesByOwner",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "sentry-routes-explorer.openEndpoint",
+          "when": "viewItem == route",
+          "group": "inline"
+        },
+        {
+          "command": "sentry-routes-explorer.openEndpoint",
+          "when": "viewItem == route",
+          "group": "navigation@0"
+        },
+        {
+          "command": "sentry-routes-explorer.openUrlPattern",
+          "when": "viewItem == route",
+          "group": "navigation@1"
+        },
+        {
+          "command": "sentry-routes-explorer.copyPath",
+          "when": "viewItem == route",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "sentryRoutesTree",
+        "contents": "No `src/sentry/api/urls.py` found. Open a checkout of getsentry/sentry to browse its API routes."
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "pnpm run package",
+    "compile": "pnpm run check-types && node esbuild.js",
+    "watch": "npm-run-all -p watch:*",
+    "watch:esbuild": "node esbuild.js --watch",
+    "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
+    "package": "node esbuild.js --production",
+    "check-types": "tsc --noEmit",
+    "lint": "eslint src",
+    "knip": "knip",
+    "report": "node esbuild.js && node dist/cli/report.js",
+    "pretest": "pnpm run compile",
+    "test": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test/suite/extensionTests.js",
+    "run-in-browser": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=."
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "24.10.4",
+    "@types/vscode": "1.99.0",
+    "@typescript-eslint/eslint-plugin": "8.31.1",
+    "@typescript-eslint/parser": "8.31.1",
+    "@vscode/test-web": "^0.0.80",
+    "esbuild": "0.25.3",
+    "esbuild-copy-static-files": "0.1.0",
+    "eslint": "9.25.1",
+    "glob": "13.0.0",
+    "knip": "6.27.0",
+    "mocha": "11.7.1",
+    "npm-run-all": "4.1.5",
+    "typescript": "5.8.3"
+  }
+}
