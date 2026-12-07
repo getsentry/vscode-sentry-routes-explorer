@@ -1,4 +1,6 @@
 allowBuilds:
   '@playwright/browser-chromium': true
   '@sentry/cli': true
+  # Signs packages for `vsce publish`; packaging and Open VSX do not need it.
+  '@vscode/vsce-sign': false
   esbuild: true

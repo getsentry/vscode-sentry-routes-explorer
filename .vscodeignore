@@ -14,3 +14,9 @@ esbuild.js
 **/*.ts
 dist/cli/**
 dist/web/**
+# The build copies static/ into dist/static, and the marketplaces load README images from GitHub.
+static/**
+*.png
+knip.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
