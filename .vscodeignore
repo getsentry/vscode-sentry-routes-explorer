@@ -20,3 +20,5 @@ static/**
 knip.json
 pnpm-lock.yaml
 pnpm-workspace.yaml
+.actrc
+.secrets.example

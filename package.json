@@ -189,7 +189,12 @@
     "report": "node esbuild.js && node dist/cli/report.js",
     "pretest": "pnpm run compile",
     "test": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test/suite/extensionTests.js",
-    "run-in-browser": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=."
+    "run-in-browser": "vscode-test-web --browserType=chromium --extensionDevelopmentPath=.",
+    "ci:list": "act --list",
+    "ci:build": "act --job build",
+    "ci:build:verbose": "act --job build --verbose",
+    "ci:all": "act --secret-file .secrets",
+    "ci:all:dryrun": "act --job build --dryrun"
   },
   "devDependencies": {
     "@sentry/esbuild-plugin": "4.9.0",
