@@ -4,6 +4,10 @@
   "description": "Browse Sentry's Django API routes, their handlers and their owners",
   "version": "0.0.0",
   "icon": "./dist/static/routes-128.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/getsentry/vscode-sentry-routes-explorer.git"
+  },
   "publisher": "getsentry",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
