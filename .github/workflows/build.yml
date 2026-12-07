@@ -74,8 +74,10 @@ jobs:
           dependencies: false
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          # Plain values, not secrets: GitHub drops job outputs that contain a
+          # secret's value, and `sentry` is in the vsix filename.
+          SENTRY_ORG: sentry
+          SENTRY_PROJECT: vscode-sentry-routes-explorer
           RELEASE: ${{ steps.find_version.outputs.new_version }}
 
       - name: Upload VSIX artifact
@@ -103,8 +105,8 @@ jobs:
         uses: getsentry/action-release@dab6548b3c03c4717878099e43782cf5be654289 # v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_ORG: sentry
+          SENTRY_PROJECT: vscode-sentry-routes-explorer
         with:
           environment: production
           release: sentry-routes-explorer@${{ needs.build.outputs.new_version }}
