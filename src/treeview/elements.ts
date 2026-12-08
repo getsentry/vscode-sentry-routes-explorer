@@ -179,10 +179,11 @@ export function toTreeItem(element: TreeElement): vscode.TreeItem {
   }
 }
 
+/** A plain `folder` stays for path segments that no route defines, so groups need their own. */
 const PAGE_ICONS: Record<PageRoute['kind'], string> = {
-  page: 'browser',
+  page: 'globe',
   redirect: 'arrow-right',
-  group: 'folder',
+  group: 'folder-library',
   layout: 'layout',
 };
 
