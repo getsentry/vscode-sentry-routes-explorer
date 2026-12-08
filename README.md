@@ -125,6 +125,7 @@ This extension sends error reports to Sentry to help us identify and fix issues.
 
 - **What is sent**: errors thrown by the extension's commands, and errors from analyzing the routes. Each report has the error and its stack trace, the name of the command or step that failed, the IDE name and version, the extension version, and VS Code's anonymous machine ID.
 - **How it is isolated**: the extension host is shared with other extensions, so the extension does not call `Sentry.init()`. It creates its own `NodeClient` and `Scope`, and it does not install global handlers for uncaught exceptions or unhandled rejections, so it does not report other extensions' errors.
+- **VS Code for the Web**: nothing is sent. The Sentry Node SDK cannot load in a browser, so the web build leaves it out.
 
 **To opt out**: open Settings and uncheck `sentry-routes-explorer.allowSendingDiagnostics`. Nothing is sent when VS Code's own telemetry is off (`telemetry.telemetryLevel`).
 

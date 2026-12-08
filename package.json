@@ -33,7 +33,7 @@
     "workspaceContains:static/app/router/routes.tsx"
   ],
   "main": "./dist/extension.js",
-  "browser": "./dist/extension.js",
+  "browser": "./dist/web/extension.js",
   "contributes": {
     "configuration": {
       "title": "Sentry Routes Explorer",
