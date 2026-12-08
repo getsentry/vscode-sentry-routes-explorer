@@ -26,7 +26,7 @@ In the Activity bar you can open the 'Sentry Routes' container, which has five v
 - **Endpoints by Owner**: the full paths grouped by `ApiOwner`, with the endpoint count and the team slug. `ApiOwner` members that share a value (`FLAG` and `REPLAY` are both `replay`) share a group. Endpoints whose class could not be resolved are grouped under **No endpoint**.
 
 **Page routes** (from `static/app/router/routes.tsx` and `static/gsAdmin/routes.tsx`):
-- **Routes**: every path the browser can open, nested by path segment. Each item shows the component it renders, or `→ target` for a redirect. Click an item to open the route object that defines it. Where several routes end at one path (a layout and its index page, for example), the others are listed under it.
+- **Routes**: every path the browser can open, nested by path segment. Each item shows the component it renders, or `→ target` for a redirect. The icon tells pages (globe), redirects (arrow), layouts and path-only groups apart; a plain folder is a path segment that no route defines. Click an item to open the route object that defines it. Where several routes end at one path (a layout and its index page, for example), the others are listed under it.
 - **Routes by Name**: the full paths as one sorted list, with pages and redirects.
 
 Paths use the `/organizations/:orgId/...` form. A `withOrgPath` route also exists without that prefix on customer domains; the tooltip shows that form, and the filter matches it. Routes with `customerDomainOnlyRoute` show **customer domain only**.
@@ -37,7 +37,7 @@ Paths use the `/organizations/:orgId/...` form. A `withOrgPath` route also exist
 
 **Context menus**:
 - Endpoints: **Go to Endpoint Class** (also inline), **Open URL Pattern** (the `re_path(...)` line) and **Copy Path**.
-- Routes: **Go to Route Definition**, **Go to Component** (also inline; it follows the import, including `make(() => import(...))`) and **Copy Path**.
+- Routes: **Go to Route Definition**, **Go to Component** (also inline; it follows the import, including `make(() => import(...))`, through re-exports and wrappers such as `withSubscription(X)` to the class or function) and **Copy Path**.
 
 The views refresh when a file they read changes: a URL module, an endpoint file or `.github/CODEOWNERS` for endpoints, and a route file or a module it imports values from for routes.
 

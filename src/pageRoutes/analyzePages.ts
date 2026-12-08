@@ -1,7 +1,7 @@
 import * as ts from 'typescript';
 import type {Location} from '../routes/evaluateUrls';
 import {ImportRef, JsEvaluator, JsFunction, JsObject, LazyComponent, locationOf, Unknown, type Natives, type Value} from './evaluate';
-import type {JsModuleLoader} from './jsModules';
+import type {JsModule, JsModuleLoader} from './jsModules';
 
 /** A route tree and the function or constant in its file that builds it. */
 export interface RouteSource {
@@ -28,6 +28,8 @@ export interface PageComponent {
   label: string;
   /** The import specifier, resolved against `fromPath` when opened. */
   specifier?: string;
+  /** The export the specifier provides: `default` for lazy imports. */
+  imported?: string;
   fromPath: string;
   /** Set when the component is defined where it is used. */
   line?: number;
@@ -182,10 +184,10 @@ class RouteWalker {
 
   private async component(value: Value, node: JsObject): Promise<PageComponent> {
     if (value instanceof LazyComponent) {
-      return {label: value.specifier, specifier: value.specifier, fromPath: value.fromPath, line: value.loc.line, lazy: true};
+      return {label: value.specifier, specifier: value.specifier, imported: 'default', fromPath: value.fromPath, line: value.loc.line, lazy: true};
     }
     if (value instanceof ImportRef) {
-      return {label: value.displayName, specifier: value.specifier, fromPath: value.fromPath, lazy: false};
+      return {label: value.displayName, specifier: value.specifier, imported: value.imported, fromPath: value.fromPath, lazy: false};
     }
     if (value instanceof JsFunction) {
       return {label: value.name ?? 'component', fromPath: value.loc.path, line: value.loc.line, lazy: false};
@@ -224,9 +226,121 @@ export async function findComponent(loader: JsModuleLoader, component: PageCompo
   if (!path) {
     return undefined;
   }
-  const module = component.lazy ? undefined : await loader.load(path);
-  const declaration = module?.source.statements.find(stmt => declares(stmt, component.label));
-  return {path, line: declaration ? locationOf(declaration, path).line : 0};
+  const found = component.imported ? await new ExportFinder(loader).findExport(path, component.imported) : undefined;
+  return found ?? {path, line: 0};
+}
+
+/** Re-exports and imports can loop, so the search gives up past this many files. */
+const MAX_HOPS = 10;
+
+/**
+ * Follows an export to the class or function behind it, through re-exports,
+ * imports and wrappers such as `export default withSubscription(Page)`.
+ */
+class ExportFinder {
+  private hops = 0;
+
+  constructor(private loader: JsModuleLoader) {}
+
+  async findExport(path: string, name: string): Promise<Location | undefined> {
+    const module = await this.enter(path);
+    if (!module) {
+      return undefined;
+    }
+    const starExports: string[] = [];
+    for (const stmt of module.source.statements) {
+      if (exportsDeclaration(stmt, name)) {
+        return locationOf(stmt, path);
+      }
+      if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && name === 'default') {
+        return (await this.findExpression(module, stmt.expression)) ?? locationOf(stmt, path);
+      }
+      if (!ts.isExportDeclaration(stmt) || stmt.isTypeOnly) {
+        continue;
+      }
+      const from = stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier) ? stmt.moduleSpecifier.text : undefined;
+      if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+        const element = stmt.exportClause.elements.find(el => el.name.text === name);
+        if (element) {
+          const local = (element.propertyName ?? element.name).text;
+          const found = from ? await this.findImport(from, path, local) : await this.findLocal(module, local);
+          return found ?? locationOf(stmt, path);
+        }
+      } else if (!stmt.exportClause && from) {
+        starExports.push(from);
+      }
+    }
+    // `export *` never provides `default`.
+    if (name !== 'default') {
+      for (const from of starExports) {
+        const found = await this.findImport(from, path, name);
+        if (found) {
+          return found;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private async enter(path: string): Promise<JsModule | undefined> {
+    return ++this.hops > MAX_HOPS ? undefined : this.loader.load(path);
+  }
+
+  private async findImport(specifier: string, fromPath: string, name: string): Promise<Location | undefined> {
+    const path = await this.loader.resolve(specifier, fromPath);
+    return path ? this.findExport(path, name) : undefined;
+  }
+
+  /** The component inside wrappers like `memo(X)`, `withTheme(X)` and `styled(X)`. */
+  private async findExpression(module: JsModule, expr: ts.Expression): Promise<Location | undefined> {
+    if (ts.isIdentifier(expr)) {
+      return this.findLocal(module, expr.text);
+    }
+    if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+      return this.findExpression(module, expr.expression);
+    }
+    if (ts.isTaggedTemplateExpression(expr)) {
+      return this.findExpression(module, expr.tag);
+    }
+    if (ts.isCallExpression(expr)) {
+      for (const arg of expr.arguments) {
+        const found = await this.findExpression(module, arg);
+        if (found) {
+          return found;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private async findLocal(module: JsModule, name: string): Promise<Location | undefined> {
+    for (const stmt of module.source.statements) {
+      if (declares(stmt, name)) {
+        return locationOf(stmt, module.path);
+      }
+      if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+        const imported = importedName(stmt, name);
+        if (imported) {
+          return this.findImport(stmt.moduleSpecifier.text, module.path, imported);
+        }
+      }
+    }
+    return undefined;
+  }
+}
+
+function hasModifier(stmt: ts.Statement, kind: ts.SyntaxKind): boolean {
+  return ts.canHaveModifiers(stmt) && (ts.getModifiers(stmt)?.some(m => m.kind === kind) ?? false);
+}
+
+function exportsDeclaration(stmt: ts.Statement, name: string): boolean {
+  if (!hasModifier(stmt, ts.SyntaxKind.ExportKeyword)) {
+    return false;
+  }
+  if (hasModifier(stmt, ts.SyntaxKind.DefaultKeyword)) {
+    return name === 'default' && (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt));
+  }
+  return declares(stmt, name);
 }
 
 function declares(stmt: ts.Statement, name: string): boolean {
@@ -234,4 +348,20 @@ function declares(stmt: ts.Statement, name: string): boolean {
     return true;
   }
   return ts.isVariableStatement(stmt) && stmt.declarationList.declarations.some(decl => ts.isIdentifier(decl.name) && decl.name.text === name);
+}
+
+/** The name `local` has in the module it is imported from. */
+function importedName(stmt: ts.ImportDeclaration, local: string): string | undefined {
+  const clause = stmt.importClause;
+  if (!clause || clause.isTypeOnly) {
+    return undefined;
+  }
+  if (clause.name?.text === local) {
+    return 'default';
+  }
+  if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+    const element = clause.namedBindings.elements.find(el => el.name.text === local);
+    return element ? (element.propertyName ?? element.name).text : undefined;
+  }
+  return undefined;
 }

@@ -260,6 +260,61 @@ suite('analyzePages', () => {
     assert.strictEqual(await findComponent(loader, missing.component!), undefined);
   });
 
+  test('follows exports to the component declaration', async () => {
+    const loader = new JsModuleLoader(
+      memoryReader({
+        'routes.tsx': tsx`
+          import {make} from 'make';
+          import {Barrel} from './barrel';
+          import {Star} from './star';
+          const routes = [
+            {path: '/wrapped/', component: make(() => import('./wrapped'))},
+            {path: '/styled/', component: make(() => import('./styled'))},
+            {path: '/barrel/', component: Barrel},
+            {path: '/star/', component: Star},
+            {path: '/inline/', component: make(() => import('./inline'))},
+          ];
+        `,
+        'wrapped.tsx': tsx`
+          import {withSubscription} from './hoc';
+          import Inner from './inner';
+          export default withSubscription(memo(Inner));
+        `,
+        'inner.tsx': tsx`
+          // A comment so the component is not on the first line.
+          class Inner extends Component {}
+          export default Inner;
+        `,
+        'styled.tsx': tsx`
+          const Base = () => null;
+          export default styled(Base)\`color: red;\`;
+        `,
+        'barrel.tsx': tsx`
+          export {Page as Barrel} from './page';
+        `,
+        'star.tsx': tsx`
+          export * from './nothing';
+          export * from './page';
+        `,
+        'page.tsx': tsx`
+          import {thing} from 'thing';
+          export function Page() {}
+          export const Star = () => null;
+        `,
+        'inline.tsx': tsx`
+          export default () => null;
+        `,
+      }),
+    );
+    const {routes} = await analyzePages(loader, [{app: 'test', path: 'routes.tsx', binding: 'routes'}]);
+    const find = async (path: string) => findComponent(loader, routes.find(r => r.path === path)!.component!);
+    assert.deepStrictEqual(await find('/wrapped/'), {path: 'inner.tsx', line: 1});
+    assert.deepStrictEqual(await find('/styled/'), {path: 'styled.tsx', line: 0});
+    assert.deepStrictEqual(await find('/barrel/'), {path: 'page.tsx', line: 1});
+    assert.deepStrictEqual(await find('/star/'), {path: 'page.tsx', line: 2});
+    assert.deepStrictEqual(await find('/inline/'), {path: 'inline.tsx', line: 0});
+  });
+
   test('reports values it cannot evaluate without dropping the rest', async () => {
     const loader = new JsModuleLoader(
       memoryReader({
