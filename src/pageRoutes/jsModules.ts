@@ -69,7 +69,7 @@ export class JsModuleLoader {
     }
     for (const [prefix, dir] of Object.entries(this.aliases)) {
       if (specifier.startsWith(prefix)) {
-        return dir + specifier.slice(prefix.length);
+        return joinPath('', dir + specifier.slice(prefix.length));
       }
     }
     return undefined;
@@ -104,11 +104,14 @@ export class JsModuleLoader {
   }
 }
 
-function joinPath(dir: string, relative: string): string {
+/** Undefined when the path climbs above the workspace root, which no import of ours needs. */
+function joinPath(dir: string, relative: string): string | undefined {
   const parts = dir ? dir.split('/') : [];
   for (const part of relative.split('/')) {
     if (part === '..') {
-      parts.pop();
+      if (parts.pop() === undefined) {
+        return undefined;
+      }
     } else if (part !== '.' && part !== '') {
       parts.push(part);
     }

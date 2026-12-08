@@ -429,7 +429,8 @@ export class JsEvaluator {
           object.props.set(String(key), await this.evaluate(prop.initializer, scope, module, String(key)));
         }
       } else if (ts.isShorthandPropertyAssignment(prop)) {
-        object.props.set(prop.name.text, (await scope.lookup(prop.name.text)?.get()) ?? new Unknown(`${prop.name.text} is not defined`));
+        const binding = scope.lookup(prop.name.text);
+        object.props.set(prop.name.text, binding ? await binding.get() : new Unknown(`${prop.name.text} is not defined`));
       } else if (ts.isSpreadAssignment(prop)) {
         const spread = await this.force(await this.evaluate(prop.expression, scope, module));
         if (spread instanceof JsObject) {

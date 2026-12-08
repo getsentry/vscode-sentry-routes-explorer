@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import {findComponent} from './pageRoutes/analyzePages';
+import {primaryRoute} from './pageRoutes/filter';
 import {
   EndpointsByNameProvider,
   EndpointsByOwnerProvider,
@@ -54,7 +55,8 @@ export function activate(context: vscode.ExtensionContext) {
       return element.route;
     }
     if (element?.kind === 'pageSegment') {
-      return element.node.routes.find(route => route.kind !== 'group') ?? element.node.routes[0];
+      // The same route the row is drawn from, so its actions match what it shows.
+      return primaryRoute(element.node.routes);
     }
     return undefined;
   };

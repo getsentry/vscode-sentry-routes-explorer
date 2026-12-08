@@ -47,7 +47,10 @@ class RootState<L, A> {
     this.loader = this.newLoader();
   }
 
-  read: ReadText = relPath => readText(vscode.Uri.joinPath(this.root, relPath));
+  // Paths come from import specifiers in workspace files, so a crafted one
+  // must not reach files outside the folder.
+  read: ReadText = relPath =>
+    relPath.startsWith('/') || relPath.split('/').includes('..') ? Promise.resolve(undefined) : readText(vscode.Uri.joinPath(this.root, relPath));
 
   newLoader(): L {
     return this.createLoader(this.read);
@@ -72,6 +75,7 @@ export default class AnalysisStore<L extends TrackingLoader, A> implements Analy
   private disposables: vscode.Disposable[] = [this.emitter];
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private ready: Promise<void>;
+  private rootsGeneration = 0;
 
   readonly onDidChange = this.emitter.event;
 
@@ -123,6 +127,9 @@ export default class AnalysisStore<L extends TrackingLoader, A> implements Analy
   }
 
   private async findRoots(): Promise<void> {
+    // Folder changes can start a pass while another is still reading markers;
+    // only the newest pass has the current folder list.
+    const generation = ++this.rootsGeneration;
     const folders = vscode.workspace.workspaceFolders ?? [];
     const next = new Map<string, RootState<L, A>>();
     for (const folder of folders) {
@@ -131,7 +138,9 @@ export default class AnalysisStore<L extends TrackingLoader, A> implements Analy
         next.set(key, this.roots.get(key) ?? new RootState(folder.uri, read => this.analyzer.createLoader(read)));
       }
     }
-    this.roots = next;
+    if (generation === this.rootsGeneration) {
+      this.roots = next;
+    }
   }
 
   private onFileChanged(uri: vscode.Uri): void {

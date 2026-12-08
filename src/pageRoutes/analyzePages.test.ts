@@ -315,6 +315,20 @@ suite('analyzePages', () => {
     assert.deepStrictEqual(await find('/inline/'), {path: 'inline.tsx', line: 0});
   });
 
+  test('treats a shorthand component that is undefined as no component', async () => {
+    const loader = new JsModuleLoader(
+      memoryReader({
+        'routes.tsx': tsx`
+          const component = undefined;
+          const routes = [{path: '/group/', component, children: [{path: 'child/'}]}];
+        `,
+      }),
+    );
+    const {routes, problems} = await analyzePages(loader, [{app: 'test', path: 'routes.tsx', binding: 'routes'}]);
+    assert.deepStrictEqual(problems, []);
+    assert.strictEqual(routes.find(r => r.path === '/group/')?.kind, 'group');
+  });
+
   test('reports values it cannot evaluate without dropping the rest', async () => {
     const loader = new JsModuleLoader(
       memoryReader({
@@ -375,5 +389,13 @@ suite('JsModuleLoader', () => {
     assert.strictEqual(await loader.resolve('./urls', 'static/app/views/insights/types.tsx'), 'static/app/views/insights/urls.ts');
     assert.strictEqual(await loader.resolve('../router/feedbackRoutes', 'static/app/views/x.tsx'), 'static/app/router/feedbackRoutes.tsx');
     assert.strictEqual(await loader.resolve('react-router', 'static/app/router/routes.tsx'), undefined);
+  });
+
+  test('does not resolve paths above the workspace root', async () => {
+    const reader = memoryReader(FILES);
+    const loader = new JsModuleLoader(reader);
+    assert.strictEqual(await loader.resolve('sentry/../../../outside', 'x.tsx'), undefined);
+    assert.strictEqual(await loader.resolve('../../outside', 'static/x.tsx'), undefined);
+    assert.ok(reader.reads.every(path => !path.includes('..')), reader.reads.join(', '));
   });
 });
