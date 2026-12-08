@@ -13,7 +13,7 @@ esbuild.js
 **/*.map
 **/*.ts
 dist/cli/**
-dist/web/**
+dist/web/test/**
 # The build copies static/ into dist/static, and the marketplaces load README images from GitHub.
 static/**
 *.png
