@@ -49,6 +49,17 @@ async function main() {
     ],
   });
 
+  // VS Code for the Web loads `browser` from package.json. It gets its own
+  // bundle because Node built-ins only exist in the desktop extension host.
+  const webExtensionCtx = await esbuild.context({
+    ...sharedOptions,
+    entryPoints: ['src/extension.ts'],
+    outdir: 'dist/web/',
+    platform: 'browser',
+    external: ['vscode'],
+    plugins: [webSentryPlugin, esbuildProblemMatcherPlugin],
+  });
+
   const testCtx = await esbuild.context({
     ...sharedOptions,
     entryPoints: ['src/web/test/suite/extensionTests.ts'],
@@ -66,7 +77,7 @@ async function main() {
     plugins: [esbuildProblemMatcherPlugin],
   });
 
-  const contexts = [extensionCtx, testCtx, cliCtx];
+  const contexts = [extensionCtx, webExtensionCtx, testCtx, cliCtx];
   if (watch) {
     await Promise.all(contexts.map(ctx => ctx.watch()));
   } else {
@@ -100,6 +111,20 @@ const testBundlePlugin = {
         watchFiles: files.map(f => path.resolve(srcRoot, f)),
       };
     });
+  },
+};
+
+/**
+ * Swaps `src/utils/sentry.ts` for `sentry.web.ts`, which has the same exports
+ * without `@sentry/node`.
+ * @type {import('esbuild').Plugin}
+ */
+const webSentryPlugin = {
+  name: 'webSentryPlugin',
+  setup(build) {
+    build.onResolve({ filter: /[\/\\]utils[\/\\]sentry$/ }, args => ({
+      path: path.resolve(args.resolveDir, `${args.path}.web.ts`),
+    }));
   },
 };
 

@@ -1,19 +1,19 @@
 import type {Route} from './analyze';
 import {pathSegments} from './routePath';
 
-export interface PathNode {
+export interface PathNode<T extends {path: string} = Route> {
   segment: string;
   /** The path up to and including this segment, eg `/api/0/organizations/`. */
   path: string;
-  children: PathNode[];
+  children: Array<PathNode<T>>;
   /** Routes whose full path ends at this node. */
-  routes: Route[];
+  routes: T[];
 }
 
 /** Nests routes by path segment; a node can be both a route and a parent. */
-export function buildPathTree(routes: Route[]): PathNode {
-  const root: PathNode = {segment: '', path: '/', children: [], routes: []};
-  const index = new Map<PathNode, Map<string, PathNode>>();
+export function buildPathTree<T extends {path: string}>(routes: T[]): PathNode<T> {
+  const root: PathNode<T> = {segment: '', path: '/', children: [], routes: []};
+  const index = new Map<PathNode<T>, Map<string, PathNode<T>>>();
   for (const route of routes) {
     let node = root;
     for (const segment of pathSegments(route.path)) {
@@ -36,16 +36,20 @@ export function buildPathTree(routes: Route[]): PathNode {
   return root;
 }
 
-function sortTree(node: PathNode): void {
-  // Literal segments first, then `{param}` segments, so fixed paths are easy to scan.
+function sortTree<T extends {path: string}>(node: PathNode<T>): void {
+  // Literal segments first, then parameters (`{param}`, `:param`, `*`), so fixed paths are easy to scan.
   node.children.sort((a, b) => {
-    const aParam = a.segment.startsWith('{') || a.segment.startsWith('(');
-    const bParam = b.segment.startsWith('{') || b.segment.startsWith('(');
+    const aParam = isParam(a.segment);
+    const bParam = isParam(b.segment);
     return aParam === bParam ? a.segment.localeCompare(b.segment) : aParam ? 1 : -1;
   });
   node.children.forEach(sortTree);
 }
 
-export function countRoutes(node: PathNode): number {
+function isParam(segment: string): boolean {
+  return /^[{(:*]/.test(segment);
+}
+
+export function countRoutes<T extends {path: string}>(node: PathNode<T>): number {
   return node.routes.length + node.children.reduce((sum, child) => sum + countRoutes(child), 0);
 }

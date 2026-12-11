@@ -11,6 +11,9 @@ importers:
       '@sentry/node':
         specifier: 10.32.1
         version: 10.32.1
+      typescript:
+        specifier: 5.8.3
+        version: 5.8.3
     devDependencies:
       '@sentry/esbuild-plugin':
         specifier: 4.9.0
@@ -57,9 +60,6 @@ importers:
       npm-run-all:
         specifier: 4.1.5
         version: 4.1.5
-      typescript:
-        specifier: 5.8.3
-        version: 5.8.3
 
 packages:
 
